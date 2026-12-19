@@ -107,7 +107,9 @@ async function vaciar(){
   try{
     while(Q.length){
       const it=Q[0],body=Object.assign({clave:SYNC_CLAVE},it);
-      await fetch(SYNC_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+      const qs=new URLSearchParams();
+      Object.keys(body).forEach(k=>{if(body[k]!==undefined&&body[k]!==null)qs.append(k,body[k])});
+      await fetch(SYNC_URL+'?'+qs.toString(),{method:'GET',mode:'no-cors'});
       Q.shift();S('q',Q);
     }
   }catch(e){}
