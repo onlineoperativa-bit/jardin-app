@@ -193,7 +193,7 @@ ${a.length?a.map(x=>`<div class="ro"><span>${corta(x.f)}</span><span style="flex
 function pintar(){
   $('#nav').innerHTML=NAV.map(([v,i,t])=>`<button class="${vista===v?'on':''}" data-act="nav" data-v="${v}"><span>${i}</span>${t}</button>`).join('');
   const cuerpo={clientes:vClientes,agenda:vAgenda,dinero:vDinero}[vista]();
-  $('#v').innerHTML=`<div class="top"><h1>🌿 Jardín</h1><div><span class="sync" id="sync"></span><button class="ic" data-act="bus">🔍</button><button class="ic" data-act="aj">⚙️</button></div></div>${buscar&&vista==='clientes'?'<input id="bq" placeholder="Buscar cliente, barrio o calle" value="'+esc(busq)+'" style="margin-bottom:8px">':''}${cuerpo}${vista==='clientes'?'<button class="fab pri" data-act="nuevo">＋ Cliente</button>':vista==='agenda'?'<button class="fab pri" data-act="agendar">＋ Agendar</button>':''}`;
+  $('#v').innerHTML=`<div class="top"><h1>🌿 Jardín</h1><div><span class="sync" id="sync"></span><button class="ic" data-act="calc" title="Calculadora" aria-label="Calculadora">🧮</button><button class="ic" data-act="bus">🔍</button><button class="ic" data-act="aj">⚙️</button></div></div>${buscar&&vista==='clientes'?'<input id="bq" placeholder="Buscar cliente, barrio o calle" value="'+esc(busq)+'" style="margin-bottom:8px">':''}${cuerpo}${vista==='clientes'?'<button class="fab pri" data-act="nuevo">＋ Cliente</button>':vista==='agenda'?'<button class="fab pri" data-act="agendar">＋ Agendar</button>':''}`;
   barra();
 }
 
@@ -313,8 +313,60 @@ function restaurar(){
   }catch(e){hoja.rs=false;hp();$('#bk').value='El texto no es un respaldo válido.'}
 }
 
+/* ===== Calculadora de presupuesto =====
+   Calculadora general: todo se carga a mano. No guarda datos de clientes
+   y no manda nada a la planilla. Solo guarda en el celular los precios
+   de nafta, aceite y tanza, y la proporción de la mezcla. */
+const nro=(s,plata)=>{s=String(s==null?'':s).replace(/[$\s]/g,'');if(plata)s=s.replace(/\./g,'');s=s.replace(',','.');const n=parseFloat(s);return isFinite(n)&&n>0?n:0};
+const pesos=n=>'$ '+Math.round(n||0).toLocaleString('es-AR');
+const dec=n=>(Math.round(n*100)/100).toLocaleString('es-AR');
+const kro=(a,b)=>`<div class="ro"><span>${a}</span><b>${b}</b></div>`;
+function calcNueva(){const p=L('calc')||{};return{lt:'',pn:p.pn||'',n:p.n||'',pa:p.pa||'',mt:'',pt:p.pt||'',ad:[],tr:''}}
+function calcLeer(){
+  if(!hoja||hoja.tipo!=='calc')return;const v=hoja.v;
+  ['lt','pn','n','pa','mt','pt','tr'].forEach(k=>{const e=$('#k-'+k);if(e)v[k]=e.value});
+  v.ad=v.ad.map((x,i)=>{const a=$('#k-an'+i),m=$('#k-am'+i);return{n:a?a.value:x.n,m:m?m.value:x.m}});
+  S('calc',{pn:v.pn,n:v.n,pa:v.pa,pt:v.pt});
+}
+function calcCuenta(v){
+  const lt=nro(v.lt),N=nro(v.n),mt=nro(v.mt),ml=N?lt*1000/N:0;
+  const nafta=lt*nro(v.pn,1),aceite=ml/100*nro(v.pa,1),tanza=mt*nro(v.pt,1),ins=nafta+aceite+tanza;
+  const ad=v.ad.reduce((s,x)=>s+nro(x.m,1),0),tr=nro(v.tr,1);
+  return{lt,N,mt,ml,nafta,aceite,tanza,ins,ad,tr,tot:ins+ad+tr};
+}
+function calcRes(){
+  const r=calcCuenta(hoja.v);
+  return kro('Nafta',pesos(r.nafta))+kro('Aceite'+(r.ml?' ('+dec(r.ml)+' ml)':''),pesos(r.aceite))+kro('Tanza',pesos(r.tanza))
+    +kro('Insumos',pesos(r.ins))+kro('Adicionales',pesos(r.ad))+kro('Trabajo',pesos(r.tr))
+    +`<div class="tot"><span class="s">Total aproximado</span><b>${pesos(r.tot)}</b></div>`;
+}
+function calcTexto(){
+  const v=hoja.v,r=calcCuenta(v),l=['Presupuesto aproximado'];
+  if(r.nafta)l.push('Nafta: '+dec(r.lt)+' L → '+pesos(r.nafta));
+  if(r.aceite)l.push('Aceite (mezcla 1 a '+dec(r.N)+', '+dec(r.ml)+' ml) → '+pesos(r.aceite));
+  if(r.tanza)l.push('Tanza: '+dec(r.mt)+' m → '+pesos(r.tanza));
+  l.push('Insumos: '+pesos(r.ins));
+  v.ad.forEach(x=>{const m=nro(x.m,1);if(m)l.push((String(x.n||'').trim()||'Adicional')+': '+pesos(m))});
+  if(r.tr)l.push('Trabajo: '+pesos(r.tr));
+  l.push('Total aproximado: '+pesos(r.tot));
+  return l.join('\n');
+}
+function hCalc(){
+  const v=hoja.v,ti=(id,val,ph)=>`<input id="k-${id}" type="text" inputmode="decimal" value="${esc(val)}" placeholder="${ph}">`;
+  return `<h2>🧮 Calculadora</h2><p class="s">Presupuesto aproximado, en pesos. Todo se carga a mano. Los precios de nafta, aceite y tanza quedan guardados en el celular.</p>
+<h3>Nafta</h3><div class="dos"><div>${fld('Litros usados',ti('lt',v.lt,'Ej. 1,5'))}</div><div>${fld('Precio por litro',ti('pn',v.pn,'$'))}</div></div>
+<h3>Aceite</h3><div class="dos"><div>${fld('Mezcla: 1 a…',ti('n',v.n,'Ej. 25'))}</div><div>${fld('Precio por 100 ml',ti('pa',v.pa,'$'))}</div></div>
+<h3>Tanza</h3><div class="dos"><div>${fld('Metros usados',ti('mt',v.mt,'Ej. 2'))}</div><div>${fld('Precio por metro',ti('pt',v.pt,'$'))}</div></div>
+<h3>Adicionales</h3>${v.ad.map((x,i)=>`<div class="fin" style="margin-top:6px"><input id="k-an${i}" value="${esc(x.n)}" placeholder="Ej. traslado" style="flex:2"><input id="k-am${i}" type="text" inputmode="decimal" value="${esc(x.m)}" placeholder="$"><button data-act="kq" data-i="${i}" style="flex:0 0 auto" aria-label="Quitar">✕</button></div>`).join('')}
+<div class="fin" style="margin-top:8px"><button data-act="ka">＋ Agregar adicional</button></div>
+<h3>Trabajo</h3>${fld('Monto del trabajo',ti('tr',v.tr,'$'))}
+<h3>Resultado</h3><div id="k-res">${calcRes()}</div>
+<div class="fin"><button class="pri" data-act="kc">Copiar resumen</button><button data-act="kl">Limpiar</button></div>
+<div class="fin"><button data-act="x">Cerrar</button></div>`;
+}
+
 function hp(){
-  $('#panel').innerHTML={cli:hCli,edit:hEdit,agendar:hAgendar,repro:hRepro,cobro:hCobro,act:hAct,aj:hAj}[hoja.tipo]();
+  $('#panel').innerHTML={cli:hCli,edit:hEdit,agendar:hAgendar,repro:hRepro,cobro:hCobro,act:hAct,aj:hAj,calc:hCalc}[hoja.tipo]();
   $('#hoja').classList.add('on');
 }
 function cerrar(){hoja=null;$('#hoja').classList.remove('on')}
@@ -360,8 +412,14 @@ document.addEventListener('click',e=>{
   else if(a==='rests')restaurar();
   else if(a==='vaciar'){vaciar().then(()=>{if(hoja&&hoja.tipo==='aj')hp()});toast('Enviando…')}
   else if(a==='prueba'){enviar({cliente:'PRUEBA',estado:'Prueba'});toast('Prueba enviada. Revisá la planilla y borrá esa fila.')}
+  else if(a==='calc'){hoja={tipo:'calc',v:calcNueva()};hp()}
+  else if(a==='ka'){calcLeer();hoja.v.ad.push({n:'',m:''});hp();const n=$('#k-an'+(hoja.v.ad.length-1));if(n)n.focus()}
+  else if(a==='kq'){calcLeer();hoja.v.ad.splice(Number(b.dataset.i),1);hp()}
+  else if(a==='kl'){hoja.v=calcNueva();hp();toast('Calculadora limpia. Los precios guardados quedan.')}
+  else if(a==='kc'){calcLeer();const t=calcTexto();try{navigator.clipboard.writeText(t).then(()=>toast('✓ Resumen copiado. Pegalo en WhatsApp.'),()=>toast('No se pudo copiar.'))}catch(er){toast('No se pudo copiar.')}}
   else if(a==='x')cerrar();
 });
+document.addEventListener('input',e=>{if(hoja&&hoja.tipo==='calc'&&/^k-/.test(e.target.id)){calcLeer();const r=$('#k-res');if(r)r.innerHTML=calcRes()}});
 document.addEventListener('input',e=>{if(e.target.id==='bq'){busq=e.target.value;const pos=e.target.selectionStart;pintar();const q=$('#bq');if(q){q.focus();q.setSelectionRange(pos,pos)}}});
 
 function iniciar(){
