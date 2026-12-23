@@ -254,7 +254,6 @@ function gAgendar(){
   if(!c){const n=val('g-n').trim();if(!n){$('#err').textContent='Escribe el nombre de la persona.';return}c={id:nid(),nombre:n,barrio:'',direccion:'',tel:'',precio:0,cada:0,dias:'',notas:'',creado:hoy()};put('cl',c)}
   const f=val('g-f')||hoy(),srv=val('g-s').trim()||'Corte de pasto';
   put('co',{id:nid(),cid:c.id,fecha:f,estado:'agendado',servicio:srv,precio:Number(c.precio)||0,pagado:0,notas:''});
-  enviar({fecha:f,cliente:c.nombre,barrio:c.barrio||'',precio:Number(c.precio)||0,estado:'Agendado',proximaVisita:f});
   cerrar();vista='agenda';pintar();
 }
 function hRepro(){const c=CL.find(x=>x.id===hoja.id),a=agend(c);return `<h2>Reprogramar a ${esc(c.nombre)}</h2><p class="s">${isRec(c)?'La frecuencia habitual queda en pausa hasta que se haga este corte. Después vuelve a contar desde el día real.':''}</p>${fld('Nueva fecha',inp('r-f',a?a.fecha:prox(c)||hoy(),'date'))}<div class="fin"><button data-act="x">Cancelar</button><button class="pri" data-act="grp">Guardar</button></div>`}
